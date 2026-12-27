@@ -122,8 +122,16 @@ namespace UAssetAPI.ExportTypes
 
         public override void Read(AssetBinaryReader reader, int nextStarting = 0)
         {
-            // 5.4-specific problem; unclear why this occurs
-            if (reader.Asset.ObjectVersionUE5 > ObjectVersionUE5.DATA_RESOURCES && reader.Asset.ObjectVersionUE5 < ObjectVersionUE5.ASSETREGISTRY_PACKAGEBUILDDEPENDENCIES && !ObjectFlags.HasFlag(EObjectFlags.RF_ClassDefaultObject))
+            if (!reader.Asset.HasUnversionedProperties && reader.Asset.ObjectVersionUE5 >= ObjectVersionUE5.SCRIPT_SERIALIZATION_OFFSET)
+            {
+                // The export table says where the script properties start. Nothing is guessed from the bytes: four zero bytes
+                // are the index of the package's first name, and an export whose first property has that name (A of a
+                // MaterialExpressionDivide) lost it to the check below. Not greater: the object wrote no script properties.
+                if (ScriptSerializationEndOffset > ScriptSerializationStartOffset)
+                    reader.BaseStream.Seek(SerialOffset + ScriptSerializationStartOffset, System.IO.SeekOrigin.Begin);
+            }
+            // unversioned properties: the offset is not recorded. 5.4-specific problem; unclear why this occurs
+            else if (reader.Asset.ObjectVersionUE5 > ObjectVersionUE5.DATA_RESOURCES && reader.Asset.ObjectVersionUE5 < ObjectVersionUE5.ASSETREGISTRY_PACKAGEBUILDDEPENDENCIES && !ObjectFlags.HasFlag(EObjectFlags.RF_ClassDefaultObject))
             {
                 int dummy = reader.ReadInt32();
                 if (dummy == 0)
