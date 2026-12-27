@@ -34,6 +34,9 @@ public class ArrayPropertyData : PropertyData<PropertyData[]>
         Value = [];
     }
 
+    /// <summary>The struct of a set's elements, which have no tag of their own (<see cref="SetPropertyData"/>); null when it is not known.</summary>
+    internal FName ElementStructType = null;
+
     private static readonly FString CurrentPropertyType = new FString("ArrayProperty");
     public override FString PropertyType => CurrentPropertyType;
 
@@ -109,6 +112,9 @@ public class ArrayPropertyData : PropertyData<PropertyData[]>
                 fullType = reader.ReadFName();
                 structGUID = reader.ReadGuid();
                 reader.ReadPropertyGuid();
+                // the tag of the elements is a property tag like any other: it ends with the extension byte (PropertyTag.cpp,
+                // LoadPropertyTagNoFullType)
+                if (reader.Asset.ObjectVersionUE5 >= ObjectVersionUE5.PROPERTY_TAG_EXTENSION_AND_OVERRIDABLE_SERIALIZATION) reader.ReadByte();
             }
             else
             {
@@ -164,7 +170,7 @@ public class ArrayPropertyData : PropertyData<PropertyData[]>
             {
                 results[i] = MainSerializer.TypeToClass(ArrayType, FName.DefineDummy(reader.Asset, i.ToString(), int.MinValue), Ancestry, Name, null, reader.Asset, propertyTypeName: propTypeName);
                 results[i].Offset = reader.BaseStream.Position;
-                if (results[i] is StructPropertyData data) data.StructType = arrayStructType == null ? FName.DefineDummy(reader.Asset, "Generic") : arrayStructType;
+                if (results[i] is StructPropertyData data) data.StructType = arrayStructType ?? ElementStructType ?? FName.DefineDummy(reader.Asset, "Generic");
                 results[i].Read(reader, false, averageSizeEstimate, 0, PropertySerializationContext.Array);
             }
 
@@ -262,6 +268,7 @@ public class ArrayPropertyData : PropertyData<PropertyData[]>
                 writer.Write(fullType);
                 if (writer.Asset.ObjectVersion >= ObjectVersion.VER_UE4_STRUCT_GUID_IN_PROPERTY_TAG) writer.Write(DummyStruct.StructGUID);
                 if (writer.Asset.ObjectVersion >= ObjectVersion.VER_UE4_PROPERTY_GUID_IN_PROPERTY_TAG) writer.Write((byte)0);
+                if (writer.Asset.ObjectVersionUE5 >= ObjectVersionUE5.PROPERTY_TAG_EXTENSION_AND_OVERRIDABLE_SERIALIZATION) writer.Write((byte)0);
             }
 
             for (int i = 0; i < Value.Length; i++)
@@ -276,7 +283,8 @@ public class ArrayPropertyData : PropertyData<PropertyData[]>
                 int fullLen = (int)writer.BaseStream.Position - lengthLoc;
                 int newLoc = (int)writer.BaseStream.Position;
                 writer.Seek(lengthLoc, SeekOrigin.Begin);
-                writer.Write(fullLen - 32 - (includeHeader ? 1 : 0));
+                int extensionByte = writer.Asset.ObjectVersionUE5 >= ObjectVersionUE5.PROPERTY_TAG_EXTENSION_AND_OVERRIDABLE_SERIALIZATION ? 1 : 0;
+                writer.Write(fullLen - 32 - (includeHeader ? 1 : 0) - extensionByte);
                 writer.Seek(newLoc, SeekOrigin.Begin);
             }
         }

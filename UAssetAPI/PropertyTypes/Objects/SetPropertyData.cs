@@ -54,7 +54,17 @@ public class SetPropertyData : ArrayPropertyData
             throw new InvalidOperationException("Unable to determine array type for array " + Name.Value.Value + " in class " + Ancestry.Parent.Value.Value);
         }
 
+        // which struct the elements are: the tag says since PROPERTY_TAG_COMPLETE_TYPE_NAME, the declaration in the engine before
+        if (ArrayType?.Value?.Value == "StructProperty" && !reader.Asset.HasUnversionedProperties)
+        {
+            if (reader.Asset.ObjectVersionUE5 >= ObjectVersionUE5.PROPERTY_TAG_COMPLETE_TYPE_NAME)
+                ElementStructType = PropertyTypeName?.GetParameter(0).GetParameter(0).GetName();
+            else if (EngineContainerStructs.TryGet(Ancestry?.OwnerName, Name.Value.Value, out string elementStruct, out _) && elementStruct != null)
+                ElementStructType = FName.DefineDummy(reader.Asset, elementStruct);
+        }
+
         var removedItemsDummy = new ArrayPropertyData(FName.DefineDummy(reader.Asset, "ElementsToRemove"));
+        removedItemsDummy.ElementStructType = ElementStructType;
         removedItemsDummy.Ancestry.Initialize(Ancestry, Name);
         removedItemsDummy.ShouldSerializeStructsDifferently = false;
         removedItemsDummy.ArrayType = ArrayType;

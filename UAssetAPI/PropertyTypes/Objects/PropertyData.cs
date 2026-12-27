@@ -75,6 +75,16 @@ namespace UAssetAPI.PropertyTypes.Objects
             }
         }
 
+        /// <summary>The class or struct a property is tagged under, without the path <see cref="SetAsParent"/> puts before it.</summary>
+        public string OwnerName
+        {
+            get
+            {
+                string parent = Parent?.Value?.Value;
+                return parent?.Substring(parent.LastIndexOf('.') + 1);
+            }
+        }
+
         public object Clone() // shallow
         {
             var res = new AncestryInfo();

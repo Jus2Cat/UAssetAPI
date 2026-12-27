@@ -74,6 +74,11 @@ public class MapPropertyData : PropertyData
                         strucType = FName.DefineDummy(reader.Asset, strucDat2.StructType);
                     }
                 }
+                else if (EngineContainerStructs.TryGet(Ancestry?.OwnerName, name.Value.Value, out string keyStruct, out string valueStruct))
+                {
+                    string declared = isKey ? keyStruct : valueStruct;
+                    if (declared != null) strucType = FName.DefineDummy(reader.Asset, declared);
+                }
                 else if (reader.Asset.MapStructTypeOverride.ContainsKey(name.Value.Value))
                 {
                     if (isKey)
@@ -83,10 +88,11 @@ public class MapPropertyData : PropertyData
                     else
                     {
                         strucType = FName.DefineDummy(reader.Asset, reader.Asset.MapStructTypeOverride[name.Value.Value].Item2);
-                        if (name.Value.Value == "TrackSignatureToTrackIdentifier" && reader.Asset.GetEngineVersion() <= EngineVersion.VER_UE4_18)
-                            strucType = FName.DefineDummy(reader.Asset, "Generic");
                     }
                 }
+
+                // up to 4.18 the identifier in this map is a tagged list, native though the struct is elsewhere
+                if (!isKey && name.Value.Value == "TrackSignatureToTrackIdentifier" && reader.Asset.GetEngineVersion() <= EngineVersion.VER_UE4_18) strucType = null;
 
                 if (strucType?.Value == null) strucType = FName.DefineDummy(reader.Asset, "Generic");
 
@@ -97,7 +103,7 @@ public class MapPropertyData : PropertyData
                 data.Read(reader, false, 1, 0, PropertySerializationContext.Map);
                 return data;
             default:
-                var res = MainSerializer.TypeToClass(type, name, Ancestry, Name, null, reader.Asset, null, leng, propertyTypeName: PropertyTypeName?.GetParameter(0));
+                var res = MainSerializer.TypeToClass(type, name, Ancestry, Name, null, reader.Asset, null, leng, propertyTypeName: PropertyTypeName?.GetParameter(isKey ? 0 : 1));
                 res.Ancestry.Initialize(Ancestry, Name);
                 res.Read(reader, includeHeader, leng, 0, PropertySerializationContext.Map);
                 return res;

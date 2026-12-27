@@ -2,6 +2,7 @@ using System;
 using UAssetAPI.PropertyTypes.Objects;
 using Newtonsoft.Json;
 using UAssetAPI.UnrealTypes;
+using UAssetAPI.CustomVersions;
 
 namespace UAssetAPI.PropertyTypes.Structs;
 
@@ -28,13 +29,16 @@ public class NiagaraVariableBasePropertyData : StructPropertyData
     public NiagaraVariableBasePropertyData(FName name) : base(name) { }
     public NiagaraVariableBasePropertyData() { }
 
+    /// <summary>FNiagaraVariableBase::Serialize (NiagaraModule.cpp) writes the fields itself from this version of Niagara on, tagged properties before.</summary>
+    protected static bool IsNative(UAsset asset) => asset.GetCustomVersion<FNiagaraCustomVersion>() >= FNiagaraCustomVersion.VariablesUseTypeDefRegistry;
+
     private static readonly FString CurrentPropertyType = new FString("NiagaraVariableBase");
     public override bool HasCustomStructSerialization => true;
     public override FString PropertyType => CurrentPropertyType;
 
     public override void Read(AssetBinaryReader reader, bool includeHeader, long leng1, long leng2 = 0, PropertySerializationContext serializationContext = PropertySerializationContext.Normal)
     {
-        if (reader.Asset.GetEngineVersion() <= EngineVersion.VER_UE4_25)
+        if (!IsNative(reader.Asset))
         {
             StructType = FName.DefineDummy(reader.Asset, PropertyType);
             base.Read(reader, includeHeader, 1, 0, PropertySerializationContext.StructFallback);
@@ -48,7 +52,7 @@ public class NiagaraVariableBasePropertyData : StructPropertyData
 
     public override int Write(AssetBinaryWriter writer, bool includeHeader, PropertySerializationContext serializationContext = PropertySerializationContext.Normal)
     {
-        if (writer.Asset.GetEngineVersion() <= EngineVersion.VER_UE4_25)
+        if (!IsNative(writer.Asset))
         {
             StructType = FName.DefineDummy(writer.Asset, PropertyType);
             return base.Write(writer, includeHeader, PropertySerializationContext.StructFallback);
@@ -85,7 +89,7 @@ public class NiagaraVariablePropertyData : NiagaraVariableBasePropertyData
     {
         base.Read(reader, includeHeader, leng1, leng2, serializationContext);
 
-        if (reader.Asset.GetEngineVersion() >= EngineVersion.VER_UE4_26)
+        if (IsNative(reader.Asset))
         {
             int varDataSize = reader.ReadInt32();
             VarData = reader.ReadBytes(varDataSize);
@@ -95,7 +99,7 @@ public class NiagaraVariablePropertyData : NiagaraVariableBasePropertyData
     public override int Write(AssetBinaryWriter writer, bool includeHeader, PropertySerializationContext serializationContext = PropertySerializationContext.Normal)
     {
         int sz = base.Write(writer, includeHeader, serializationContext);
-        if (writer.Asset.GetEngineVersion() <= EngineVersion.VER_UE4_25)
+        if (!IsNative(writer.Asset))
             return sz;
 
         if (VarData == null) VarData = Array.Empty<byte>();
@@ -129,14 +133,14 @@ public class NiagaraVariableWithOffsetPropertyData : NiagaraVariableBaseProperty
     {
         base.Read(reader, includeHeader, leng1, leng2, serializationContext);
 
-        if (reader.Asset.GetEngineVersion() >= EngineVersion.VER_UE4_26)
+        if (IsNative(reader.Asset))
             VariableOffset = reader.ReadInt32();
     }
 
     public override int Write(AssetBinaryWriter writer, bool includeHeader, PropertySerializationContext serializationContext = PropertySerializationContext.Normal)
     {
         int sz = base.Write(writer, includeHeader);
-        if (writer.Asset.GetEngineVersion() <= EngineVersion.VER_UE4_25)
+        if (!IsNative(writer.Asset))
             return sz;
 
         writer.Write(VariableOffset);
