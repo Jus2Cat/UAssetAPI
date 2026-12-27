@@ -5,7 +5,16 @@ using Newtonsoft.Json;
 
 namespace UAssetAPI.PropertyTypes.Structs;
 
-public abstract class MaterialInputPropertyData<T> : PropertyData<T>
+/// <summary>Marks the readers of <see cref="MaterialInputPropertyData{T}"/>, whatever their constant is.</summary>
+public interface IMaterialInputPropertyData { }
+
+/// <summary>
+/// FExpressionInput and the FMaterialInput structs whose native serializer the engine registers (IMPLEMENT_STRUCT, MaterialShared.cpp:
+/// ExpressionInput, Color, Scalar, Vector, Vector2, MaterialAttributes), from FCoreObjectVersion::MaterialInputNativeSerialize on.
+/// Not here on purpose: ShadingModelMaterialInput, SubstrateMaterialInput and StrataMaterialInput have a Serialize the engine never
+/// registers (4.26 through 5.8), so they are saved as tagged properties and need no reader of their own.
+/// </summary>
+public abstract class MaterialInputPropertyData<T> : PropertyData<T>, IMaterialInputPropertyData
 {
     /// <summary>The expression this input is wired to - the edge of the material graph.</summary>
     [JsonProperty]
@@ -61,13 +70,6 @@ public abstract class MaterialInputPropertyData<T> : PropertyData<T>
         {
             this.ReadEndPropertyTag(reader);
         }
-
-        //if (reader.Asset.GetCustomVersion<FCoreObjectVersion>() < FCoreObjectVersion.MaterialInputNativeSerialize)
-        //{
-        //    StructType = FName.DefineDummy(reader.Asset, PropertyType);
-        //    base.Read(reader, false, 1, 0, PropertySerializationContext.StructFallback);
-        //    return;
-        //}
 
         if ((reader.Asset.GetEngineVersion() <= EngineVersion.VER_UE5_1 && !reader.Asset.IsFilterEditorOnly) || reader.Asset.GetEngineVersion() >= EngineVersion.VER_UE5_1)
             Expression = reader.XFERPTR();
@@ -301,54 +303,4 @@ public class Vector2MaterialInputPropertyData : MaterialInputPropertyData<Vector
         writer.Write(0);
         return expLength + WriteConstantFloats(writer) + sizeof(int);
     }
-}
-
-/// <summary>FShadingModelMaterialInput / FSubstrateMaterialInput: FMaterialInput&lt;uint32&gt;
-/// (MaterialShared.cpp). Without them the material's own inputs stopped at the shading model.</summary>
-public class ShadingModelMaterialInputPropertyData : MaterialInputPropertyData<uint>
-{
-    public ShadingModelMaterialInputPropertyData(FName name) : base(name) { }
-
-    public ShadingModelMaterialInputPropertyData() { }
-
-    private static readonly FString CurrentPropertyType = new FString("ShadingModelMaterialInput");
-    public override bool HasCustomStructSerialization => true;
-    public override FString PropertyType => CurrentPropertyType;
-
-    public override void Read(AssetBinaryReader reader, bool includeHeader, long leng1, long leng2 = 0, PropertySerializationContext serializationContext = PropertySerializationContext.Normal)
-    {
-        base.Read(reader, includeHeader, leng1, leng2, serializationContext);
-
-        UseConstant = reader.ReadInt32() != 0;
-        ConstantUInt = reader.ReadUInt32();
-        Value = ConstantUInt.Value;
-    }
-
-    public override int Write(AssetBinaryWriter writer, bool includeHeader, PropertySerializationContext serializationContext = PropertySerializationContext.Normal)
-    {
-        int expLength = base.Write(writer, includeHeader, serializationContext);
-        writer.Write(0);
-        writer.Write(ConstantUInt ?? 0);
-        return expLength + sizeof(int) + sizeof(uint);
-    }
-}
-
-public class SubstrateMaterialInputPropertyData : ShadingModelMaterialInputPropertyData
-{
-    public SubstrateMaterialInputPropertyData(FName name) : base(name) { }
-
-    public SubstrateMaterialInputPropertyData() { }
-
-    private static readonly FString CurrentPropertyType = new FString("SubstrateMaterialInput");
-    public override FString PropertyType => CurrentPropertyType;
-}
-
-public class StrataMaterialInputPropertyData : ShadingModelMaterialInputPropertyData
-{
-    public StrataMaterialInputPropertyData(FName name) : base(name) { }
-
-    public StrataMaterialInputPropertyData() { }
-
-    private static readonly FString CurrentPropertyType = new FString("StrataMaterialInput");
-    public override FString PropertyType => CurrentPropertyType;
 }
