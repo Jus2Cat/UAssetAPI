@@ -1052,6 +1052,10 @@ namespace UAssetAPI
                         {
                             Exports[i] = Exports[i].ConvertToChildExport<DataTableExport>();
                         }
+                        else if (exportClassType.EndsWith("CurveTable"))
+                        {
+                            Exports[i] = Exports[i].ConvertToChildExport<CurveTableExport>();
+                        }
                         else if (exportClassType.EndsWith("StringTable"))
                         {
                             Exports[i] = Exports[i].ConvertToChildExport<StringTableExport>();
@@ -1532,6 +1536,9 @@ namespace UAssetAPI
         public byte[] AdditionalFiles;
 
         public byte[] Trailer;
+
+        /// <summary>FPackageTrailer::FHeader::HeaderTag: the first eight bytes of the payload table at the end of a package.</summary>
+        private const ulong PackageTrailerTag = 0xD1C43B2E80A5F697;
 
         /// <summary>
         /// Data about previous versions of this package.
@@ -2243,7 +2250,16 @@ namespace UAssetAPI
             {
                 long before = reader.BaseStream.Position;
                 reader.BaseStream.Seek(BulkDataStartOffset, SeekOrigin.Begin);
-                bool hasPayload = PayloadTocOffset > 0;
+                // The payload table is there when its tag stands at the offset, as FPackageTrailer::TryLoad decides. For a time
+                // the engine wrote a wrong offset into packages of DATA_RESOURCES (LinkerLoad.cpp, SerializePackageTrailer): one
+                // before the bulk data, with no table at all - and the package did not open for it
+                bool hasPayload = false;
+                if (PayloadTocOffset >= BulkDataStartOffset && PayloadTocOffset <= reader.BaseStream.Length - sizeof(ulong))
+                {
+                    reader.BaseStream.Seek(PayloadTocOffset, SeekOrigin.Begin);
+                    hasPayload = reader.ReadUInt64() == PackageTrailerTag;
+                    reader.BaseStream.Seek(BulkDataStartOffset, SeekOrigin.Begin);
+                }
                 long end = hasPayload ? PayloadTocOffset : reader.BaseStream.Length;
                 AdditionalFiles = reader.ReadBytes((int)(end - BulkDataStartOffset));
                 if (hasPayload)
@@ -3112,7 +3128,7 @@ namespace UAssetAPI
 
                 this.BulkDataStartOffset = (int)writer.BaseStream.Position;
                 writer.Write(AdditionalFiles);
-                if (PayloadTocOffset > 0)
+                if (PayloadTocOffset > 0 && Trailer != null)
                 {
                     this.PayloadTocOffset = writer.BaseStream.Position;
                     writer.Write(Trailer);
