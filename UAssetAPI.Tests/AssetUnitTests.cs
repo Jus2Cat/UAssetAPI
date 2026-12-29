@@ -893,6 +893,21 @@ namespace UAssetAPI.Tests
         }
 #endif
 
+        /// <summary>
+        /// The engine version of a package is looked up by name between three enums: a name one of them spells differently threw in the
+        /// middle of a property for every package of that version (5.0 Early Access and Preview, object version UE5 1002 and 1003).
+        /// </summary>
+        [TestMethod]
+        public void TestEveryObjectVersionNamesAnEngineVersion()
+        {
+            foreach (Type bridge in new[] { typeof(UE4VersionToObjectVersion), typeof(UE5VersionToObjectVersion) })
+                foreach (string name in Enum.GetNames(bridge))
+                    Assert.IsTrue(Enum.TryParse(name, out EngineVersion _), bridge.Name + "." + name);
+
+            Assert.AreEqual(EngineVersion.VER_UE5_0EA, UAsset.GetEngineVersion(ObjectVersion.VER_UE4_CORRECT_LICENSEE_FLAG, ObjectVersionUE5.PAYLOAD_TOC, null));
+            Assert.AreEqual(EngineVersion.VER_UE5_0EA, UAsset.GetEngineVersion(ObjectVersion.VER_UE4_CORRECT_LICENSEE_FLAG, ObjectVersionUE5.OPTIONAL_RESOURCES, null));
+        }
+
         [AssemblyCleanup()]
         public static void AssemblyCleanup()
         {
